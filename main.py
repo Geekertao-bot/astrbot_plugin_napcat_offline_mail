@@ -1,7 +1,9 @@
-"""NapCat / OneBot v11 掉线邮件通知。
+"""SnowLuma / NapCat / OneBot v11 掉线邮件通知。
 
+SnowLuma 是 SnowLuma 的社区改版，默认通过反向 WebSocket 连到 AstrBot 的 aiocqhttp 适配器。
 设计目标（与上游 VanillaNahida/astrbot_plugin_offline_notice 的差异）：
-- 只服务 aiocqhttp / NapCat，删掉 SnowLuma Webhook 与全部相关代码
+- 监控经 aiocqhttp 适配器连上来的 OneBot v11 实现（当前主用 SnowLuma / NapCat，也兼容 NapCat）
+- 除 online=false 外，把 SnowLuma/SnowLuma 的 good=false（收发链路不健康）也当作离线
 - 不发上线/恢复邮件：掉线通常需要人工处理，避免恢复邮件变成噪音
 - 一次掉线只发一封邮件；发送失败会在下一次心跳重试
 - 只用 Python 标准库（smtplib / email / ssl），无第三方依赖
@@ -35,7 +37,7 @@ from .core.logic import (
     on_failure,
     on_reported_offline,
     on_success,
-    parse_online,
+    parse_status,
     render_template,
     unwrap_payload,
 )
@@ -47,8 +49,8 @@ REPO_URL = "https://github.com/Geekertao-bot/astrbot_plugin_napcat_offline_mail"
 @register(
     PLUGIN_NAME,
     "Geekertao-bot",
-    "NapCat 掉线邮件通知（基于 VanillaNahida/astrbot_plugin_offline_notice 改造）",
-    "1.1.0",
+    "SnowLuma / NapCat / OneBot v11 掉线邮件通知（基于 VanillaNahida/astrbot_plugin_offline_notice 改造）",
+    "1.2.0",
     REPO_URL,
 )
 class NapcatOfflineMailPlugin(Star):
@@ -111,6 +113,13 @@ class NapcatOfflineMailPlugin(Star):
     def _template_cfg(self) -> dict:
         raw = self.config.get("email_template") or {}
         return raw if isinstance(raw, dict) else {}
+
+    def _adapter_timeout(self) -> float:
+        try:
+            value = float(self.config.get("adapter_timeout", 15))
+        except (TypeError, ValueError):
+            value = 15.0
+        return max(1.0, value)
 
     # ------------------------------------------------------------------ 状态存取
     def _load_state(self):
@@ -210,23 +219,30 @@ class NapcatOfflineMailPlugin(Star):
                 continue
 
             try:
-                status = await client.api.call_action("get_status")
+                status = await asyncio.wait_for(
+                    client.api.call_action("get_status"),
+                    timeout=self._adapter_timeout(),
+                )
             except Exception as exc:
                 await self._handle_failure(
                     key, f"get_status 调用失败: {type(exc).__name__}: {exc}", now
                 )
                 continue
 
-            if not parse_online(status):
-                await self._handle_reported_offline(
-                    key, "get_status 返回 online=false", now
-                )
+            online, offline_reason = parse_status(status)
+            if not online:
+                await self._handle_reported_offline(key, offline_reason, now)
                 continue
 
             nickname = ""
             bot_id = ""
             try:
-                info = unwrap_payload(await client.api.call_action("get_login_info"))
+                info = unwrap_payload(
+                    await asyncio.wait_for(
+                        client.api.call_action("get_login_info"),
+                        timeout=self._adapter_timeout(),
+                    )
+                )
                 if isinstance(info, dict):
                     nickname = str(info.get("nickname") or "")
                     bot_id = str(info.get("user_id") or "")
@@ -297,10 +313,9 @@ class NapcatOfflineMailPlugin(Star):
             )
             return
 
-        if not parse_online(status):
-            await self._handle_reported_offline(
-                key, "HTTP get_status 返回 online=false", now
-            )
+        online, offline_reason = parse_status(status)
+        if not online:
+            await self._handle_reported_offline(key, f"HTTP {offline_reason}", now)
             return
 
         nickname = ""
@@ -409,7 +424,7 @@ class NapcatOfflineMailPlugin(Star):
         raw_values = {
             "bot_id": state.bot_id or key,
             "nickname": state.nickname or "未知",
-            "platform": "NapCat / OneBot v11",
+            "platform": "SnowLuma / NapCat / OneBot v11",
             "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
             "reason": reason or state.last_reason or "未知",
             "last_success": last_success,
@@ -419,7 +434,7 @@ class NapcatOfflineMailPlugin(Star):
         safe_values = {key: html.escape(value) for key, value in raw_values.items()}
         subject = render_template(
             template.get("subject")
-            or "【NapCat 掉线】{{nickname}}（{{bot_id}}）于 {{timestamp}} 离线",
+            or "【SnowLuma/NapCat 掉线】{{nickname}}（{{bot_id}}）于 {{timestamp}} 离线",
             raw_values,
         )
         body = render_template(
@@ -433,11 +448,11 @@ class NapcatOfflineMailPlugin(Star):
         return (
             '<div style="max-width:620px;margin:0 auto;font-family:Arial,sans-serif;color:#333;">'
             '<div style="background:#c0392b;padding:18px 22px;border-radius:8px 8px 0 0;">'
-            '<h2 style="color:#fff;margin:0;font-size:20px;">NapCat 掉线告警</h2></div>'
+            '<h2 style="color:#fff;margin:0;font-size:20px;">SnowLuma / NapCat 掉线告警</h2></div>'
             '<div style="background:#fff;padding:22px;border:1px solid #ddd;border-top:none;'
             'border-radius:0 0 8px 8px;">'
-            '<p style="line-height:1.7;">检测到 NapCat / OneBot v11 连接已离线，需要人工处理'
-            "（重新扫码、重启 NapCat 或检查网络）。</p>"
+            '<p style="line-height:1.7;">检测到 SnowLuma / NapCat / OneBot v11 连接已离线，需要人工处理'
+            "（重新扫码、重启协议端或检查网络）。</p>"
             '<table style="width:100%;border-collapse:collapse;margin-top:14px;font-size:14px;">'
             '<tr><td style="padding:9px 12px;background:#f8f9fa;border:1px solid #e9ecef;'
             'font-weight:bold;width:110px;">Bot</td><td style="padding:9px 12px;'
@@ -478,7 +493,7 @@ class NapcatOfflineMailPlugin(Star):
         sender = str(cfg.get("sender") or "")
         username = str(cfg.get("username") or sender)
         password = str(cfg.get("password") or "")
-        display_name = str(cfg.get("display_name") or "NapCat 掉线告警")
+        display_name = str(cfg.get("display_name") or "SnowLuma / NapCat 掉线告警")
         smtp_server = str(cfg.get("smtp_server") or "")
         smtp_port = int(cfg.get("smtp_port") or 465)
         encryption = str(cfg.get("encryption") or "SSL")
@@ -530,7 +545,7 @@ class NapcatOfflineMailPlugin(Star):
     def _render_status(self) -> str:
         if not self._states:
             return "还没有检测记录（插件可能刚启动）。"
-        lines = ["NapCat 掉线监控状态："]
+        lines = ["掉线监控状态："]
         for key, state in self._states.items():
             last_success = (
                 datetime.fromtimestamp(state.last_success).strftime("%m-%d %H:%M:%S")
@@ -546,9 +561,9 @@ class NapcatOfflineMailPlugin(Star):
         return "\n".join(lines)
 
     @filter.permission_type(filter.PermissionType.ADMIN)
-    @filter.command("掉线邮件", alias={"napcat掉线", "offline_mail"})
+    @filter.command("掉线邮件", alias={"snowluma掉线", "napcat掉线", "offline_mail"})
     async def cmd_offline_mail(self, event: AstrMessageEvent):
-        """NapCat 掉线邮件：状态 / 测试 / 检测。"""
+        """SnowLuma 掉线邮件：状态 / 测试 / 检测。"""
         args = self._command_args(event)
         parts = args.split(maxsplit=1)
         action = parts[0].lower() if parts else ""

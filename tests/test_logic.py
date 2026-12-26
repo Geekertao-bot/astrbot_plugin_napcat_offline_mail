@@ -11,6 +11,7 @@ from core.logic import (  # noqa: E402
     on_reported_offline,
     on_success,
     parse_online,
+    parse_status,
     render_template,
     unwrap_payload,
 )
@@ -83,6 +84,29 @@ class LogicTests(unittest.TestCase):
     def test_parse_online_bad_payload(self):
         self.assertFalse(parse_online(None))
         self.assertFalse(parse_online("oops"))
+
+    def test_parse_status_snowluma_good_false_is_offline(self):
+        ok, reason = parse_status({"online": True, "good": False, "time": 123})
+        self.assertFalse(ok)
+        self.assertIn("good=false", reason)
+
+    def test_parse_status_snowluma_healthy(self):
+        ok, reason = parse_status(
+            {"status": "ok", "retcode": 0, "data": {"online": True, "good": True, "time": 5}}
+        )
+        self.assertTrue(ok)
+        self.assertEqual(reason, "")
+
+    def test_parse_status_plain_online_without_good(self):
+        self.assertTrue(parse_status({"online": True})[0])
+        ok, reason = parse_status({"online": False})
+        self.assertFalse(ok)
+        self.assertIn("online=false", reason)
+
+    def test_parse_status_bad_payload(self):
+        ok, reason = parse_status("oops")
+        self.assertFalse(ok)
+        self.assertTrue(reason)
 
 
 if __name__ == "__main__":

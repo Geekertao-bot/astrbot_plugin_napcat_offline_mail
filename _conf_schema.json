@@ -32,11 +32,22 @@
     },
     "hint": "防止网络抖动导致反复掉线/恢复时邮件轰炸。0 表示不限制。"
   },
+  "adapter_timeout": {
+    "description": "适配器 API 调用超时（秒）",
+    "type": "int",
+    "default": 15,
+    "slider": {
+      "min": 3,
+      "max": 120,
+      "step": 3
+    },
+    "hint": "astrbot/auto 模式下 get_status 的等待上限。反向 WS 已断开通常立刻失败；半开连接最多等这么久就算失败。"
+  },
   "alert_when_no_adapter": {
     "description": "找不到 aiocqhttp 适配器时也告警",
     "type": "bool",
     "default": false,
-    "hint": "默认关闭：AstrBot 里没有配置 NapCat 适配器属于配置问题，不该发掉线邮件。"
+    "hint": "默认关闭：AstrBot 里没有配置 aiocqhttp 适配器（SnowLuma / NapCat 反向 WS 未接入）时不发邮件。"
   },
   "monitor_mode": {
     "description": "检测方式",
@@ -48,17 +59,17 @@
     ],
     "labels": [
       "自动（优先 AstrBot 适配器）",
-      "AstrBot 适配器",
-      "NapCat HTTP API"
+      "AstrBot 适配器（反向 WS）",
+      "OneBot HTTP API（可选）"
     ],
     "default": "auto",
-    "hint": "http 模式直接请求 NapCat 的 HTTP API；auto 在找不到适配器时自动用 HTTP。"
+    "hint": "SnowLuma / NapCat 一般以反向 WebSocket 客户端接入 AstrBot，用 astrbot/auto 即可；http 只在额外开了 OneBot HTTP 服务时使用。"
   },
   "napcat_http": {
-    "description": "NapCat HTTP API",
+    "description": "OneBot HTTP API（可选）",
     "type": "object",
     "collapsed": true,
-    "hint": "monitor_mode=http/auto 且适配器不可用时使用。NapCat 需开启 HTTP 服务器。",
+    "hint": "monitor_mode=http/auto 且适配器不可用时使用。SnowLuma 默认只有反向 WS，不需要配这一段；键名沿用 napcat_http 以兼容旧配置。",
     "items": {
       "base_url": {
         "description": "API 地址",
@@ -70,7 +81,7 @@
         "description": "Access Token",
         "type": "string",
         "secret": true,
-        "hint": "NapCat HTTP 服务的 token；没设就留空。"
+        "hint": "OneBot HTTP 服务的 access token；没设就留空。"
       },
       "timeout": {
         "description": "请求超时（秒）",
@@ -107,7 +118,7 @@
       "display_name": {
         "description": "发件人显示名称",
         "type": "string",
-        "default": "NapCat 掉线告警"
+        "default": "SnowLuma / NapCat 掉线告警"
       },
       "smtp_server": {
         "description": "SMTP 服务器",
@@ -149,14 +160,14 @@
         "type": "text",
         "editor_mode": true,
         "editor_language": "text",
-        "default": "【NapCat 掉线】{{nickname}}（{{bot_id}}）于 {{timestamp}} 离线"
+        "default": "【SnowLuma/NapCat 掉线】{{nickname}}（{{bot_id}}）于 {{timestamp}} 离线"
       },
       "body": {
         "description": "邮件正文（HTML）",
         "type": "text",
         "editor_mode": true,
         "editor_language": "html",
-        "default": "<div style=\"max-width:620px;margin:0 auto;font-family:Arial,sans-serif;color:#333;\"><div style=\"background:#c0392b;padding:18px 22px;border-radius:8px 8px 0 0;\"><h2 style=\"color:#fff;margin:0;font-size:20px;\">NapCat 掉线告警</h2></div><div style=\"background:#fff;padding:22px;border:1px solid #ddd;border-top:none;border-radius:0 0 8px 8px;\"><p style=\"line-height:1.7;\">检测到 NapCat / OneBot v11 连接已离线，需要人工处理（重新扫码、重启 NapCat 或检查网络）。</p><table style=\"width:100%;border-collapse:collapse;margin-top:14px;font-size:14px;\"><tr><td style=\"padding:9px 12px;background:#f8f9fa;border:1px solid #e9ecef;font-weight:bold;width:110px;\">Bot</td><td style=\"padding:9px 12px;border:1px solid #e9ecef;\">{{nickname}}（{{bot_id}}）</td></tr><tr><td style=\"padding:9px 12px;background:#f8f9fa;border:1px solid #e9ecef;font-weight:bold;\">离线时间</td><td style=\"padding:9px 12px;border:1px solid #e9ecef;\">{{timestamp}}</td></tr><tr><td style=\"padding:9px 12px;background:#f8f9fa;border:1px solid #e9ecef;font-weight:bold;\">最后在线</td><td style=\"padding:9px 12px;border:1px solid #e9ecef;\">{{last_success}}</td></tr><tr><td style=\"padding:9px 12px;background:#f8f9fa;border:1px solid #e9ecef;font-weight:bold;\">原因</td><td style=\"padding:9px 12px;border:1px solid #e9ecef;\">{{reason}}</td></tr><tr><td style=\"padding:9px 12px;background:#f8f9fa;border:1px solid #e9ecef;font-weight:bold;\">连续失败</td><td style=\"padding:9px 12px;border:1px solid #e9ecef;\">{{fail_count}} 次</td></tr></table><p style=\"color:#888;font-size:12px;margin-top:16px;\">主机：{{hostname}} · 本次掉线只发送这一封邮件，恢复后不会另发上线提醒。</p></div></div>"
+        "default": "<div style=\"max-width:620px;margin:0 auto;font-family:Arial,sans-serif;color:#333;\"><div style=\"background:#c0392b;padding:18px 22px;border-radius:8px 8px 0 0;\"><h2 style=\"color:#fff;margin:0;font-size:20px;\">SnowLuma / NapCat 掉线告警</h2></div><div style=\"background:#fff;padding:22px;border:1px solid #ddd;border-top:none;border-radius:0 0 8px 8px;\"><p style=\"line-height:1.7;\">检测到 SnowLuma / NapCat / OneBot v11 连接已离线，需要人工处理（重新扫码、重启协议端或检查网络）。</p><table style=\"width:100%;border-collapse:collapse;margin-top:14px;font-size:14px;\"><tr><td style=\"padding:9px 12px;background:#f8f9fa;border:1px solid #e9ecef;font-weight:bold;width:110px;\">Bot</td><td style=\"padding:9px 12px;border:1px solid #e9ecef;\">{{nickname}}（{{bot_id}}）</td></tr><tr><td style=\"padding:9px 12px;background:#f8f9fa;border:1px solid #e9ecef;font-weight:bold;\">离线时间</td><td style=\"padding:9px 12px;border:1px solid #e9ecef;\">{{timestamp}}</td></tr><tr><td style=\"padding:9px 12px;background:#f8f9fa;border:1px solid #e9ecef;font-weight:bold;\">最后在线</td><td style=\"padding:9px 12px;border:1px solid #e9ecef;\">{{last_success}}</td></tr><tr><td style=\"padding:9px 12px;background:#f8f9fa;border:1px solid #e9ecef;font-weight:bold;\">原因</td><td style=\"padding:9px 12px;border:1px solid #e9ecef;\">{{reason}}</td></tr><tr><td style=\"padding:9px 12px;background:#f8f9fa;border:1px solid #e9ecef;font-weight:bold;\">连续失败</td><td style=\"padding:9px 12px;border:1px solid #e9ecef;\">{{fail_count}} 次</td></tr></table><p style=\"color:#888;font-size:12px;margin-top:16px;\">主机：{{hostname}} · 本次掉线只发送这一封邮件，恢复后不会另发上线提醒。</p></div></div>"
       }
     }
   }

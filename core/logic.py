@@ -1,4 +1,4 @@
-"""NapCat 掉线邮件插件的纯逻辑（不依赖 AstrBot，方便单测）。"""
+"""SnowLuma / NapCat/ OneBot v11 掉线邮件插件的纯逻辑（不依赖 AstrBot，方便单测）。"""
 
 from __future__ import annotations
 
@@ -108,12 +108,29 @@ def unwrap_payload(payload):
     return payload
 
 
-def parse_online(payload) -> bool:
-    """从 get_status 返回里解析 online，兼容 bool / 字符串 / data 包装。"""
-    data = unwrap_payload(payload)
-    if not isinstance(data, dict):
-        return False
-    value = data.get("online", False)
+def _as_bool(value) -> bool:
     if isinstance(value, bool):
         return value
     return str(value).strip().lower() in {"true", "1", "yes", "on"}
+
+
+def parse_status(payload) -> tuple[bool, str]:
+    """解析 get_status 返回，返回 (是否健康, 不健康原因)。
+
+    兼容 OneBot 原始对象和 data 包装。
+    - online=false：账号离线
+    - good=false：SnowLuma（SnowLuma）判定的收发链路不健康，按离线处理
+    """
+    data = unwrap_payload(payload)
+    if not isinstance(data, dict):
+        return False, "get_status 返回格式无效"
+    if not _as_bool(data.get("online", False)):
+        return False, "get_status 返回 online=false"
+    if "good" in data and not _as_bool(data.get("good")):
+        return False, "get_status 返回 good=false（收发链路不健康）"
+    return True, ""
+
+
+def parse_online(payload) -> bool:
+    """从 get_status 返回里判断是否在线；兼容 bool / 字符串 / data 包装。"""
+    return parse_status(payload)[0]

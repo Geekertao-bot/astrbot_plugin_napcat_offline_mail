@@ -1,14 +1,15 @@
 name: astrbot_plugin_napcat_offline_mail
-display_name: NapCat 掉线邮件
-desc: 专为 NapCat / OneBot v11 的掉线邮件告警：支持 AstrBot 适配器或 NapCat HTTP API 两种探测，连续失败或明确离线时发一封邮件；不含 SnowLuma、不发上线提醒，纯标准库。
-short_desc: NapCat 掉线后发邮件，一次掉线一封
-version: v1.1.0
+display_name: SnowLuma / NapCat 掉线邮件
+desc: 专为 SnowLuma / NapCat 与 OneBot v11 的掉线邮件告警：经 AstrBot aiocqhttp 适配器（反向 WS）或可选 OneBot HTTP API 探测 get_status，连续失败或 online=false / good=false 时发一封邮件；不发上线提醒，纯标准库。
+short_desc: SnowLuma / NapCat 掉线后发邮件，一次掉线一封
+version: v1.2.0
 author: Geekertao-bot
 repo: https://github.com/Geekertao-bot/astrbot_plugin_napcat_offline_mail.git
 astrbot_version: ">=4.16,<5"
 support_platforms:
   - aiocqhttp
 tags:
+  - snowluma
   - napcat
   - onebot
   - offline
